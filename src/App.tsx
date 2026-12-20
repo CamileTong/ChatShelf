@@ -1,6 +1,7 @@
 import {
   Component,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -526,23 +527,29 @@ function formatListTime(iso: string) {
 
 function ChatPage() {
   const { channelId = "" } = useParams();
+  return <ChatView key={channelId} channelId={channelId} />;
+}
+
+function ChatView({ channelId }: { channelId: string }) {
   const navigate = useNavigate();
-  const channel = useLiveQuery(() => db.channels.get(channelId), [channelId]);
-  const messages =
-    useLiveQuery(
-      () =>
-        db.messages.where("channelId").equals(channelId).sortBy("createdAt"),
-      [channelId],
-    ) ?? [];
+  const channel = useLiveQuery(
+    async () => (await db.channels.get(channelId)) ?? null,
+    [channelId],
+  );
+  const messages = useLiveQuery(
+    () => db.messages.where("channelId").equals(channelId).sortBy("createdAt"),
+    [channelId],
+  );
   const [text, setText] = useState("");
   const [showMenu, setShowMenu] = useState(false);
   const [showEdit, setShowEdit] = useState(false);
-  const endRef = useRef<HTMLDivElement>(null);
+  const messageListRef = useRef<HTMLDivElement>(null);
 
-  useEffect(
-    () => endRef.current?.scrollIntoView({ block: "end" }),
-    [messages.length],
-  );
+  useLayoutEffect(() => {
+    const list = messageListRef.current;
+    if (list) list.scrollTop = list.scrollHeight;
+  }, [channel?.id, messages?.length]);
+
   if (channel === undefined)
     return <div className="center-screen">Loading…</div>;
   if (!channel)
@@ -552,6 +559,8 @@ function ChatPage() {
         <button onClick={() => navigate("/")}>Go home</button>
       </div>
     );
+  if (messages === undefined)
+    return <div className="center-screen">Loading…</div>;
 
   async function send(event: FormEvent) {
     event.preventDefault();
@@ -597,7 +606,7 @@ function ChatPage() {
           </button>
         </div>
       )}
-      <div className="message-list">
+      <div className="message-list" ref={messageListRef}>
         {messages.length === 0 && (
           <div className="chat-empty">
             <p>No messages yet.</p>
@@ -618,7 +627,6 @@ function ChatPage() {
             }
           />
         ))}
-        <div ref={endRef} />
       </div>
       <form className="composer" onSubmit={(event) => void send(event)}>
         <textarea
